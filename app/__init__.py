@@ -1,0 +1,1 @@
+"""InvoicePipe application package."""
