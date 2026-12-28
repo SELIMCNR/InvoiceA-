@@ -130,3 +130,45 @@ def test_get_invoice_detail_and_not_found(tmp_path, monkeypatch):
     assert detail_response.status_code == 200
     assert detail_response.json()["currency"] == "TRY"
     assert missing_response.status_code == 404
+
+
+def test_upload_returns_extraction_confidence(tmp_path, monkeypatch):
+    test_db = tmp_path / "confidence.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    db.init_db(test_db)
+    client = TestClient(app)
+
+    text = """Firma: Yapay Zeka Yazilim
+Fatura No: AI-2026-01
+Tarih: 2026-12-28
+Ara Toplam: 80
+KDV: 20
+Genel Toplam: 100
+"""
+    response = client.post(
+        "/invoices/upload",
+        files={"file": ("ai-invoice.txt", text.encode("utf-8"), "text/plain")},
+    )
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["extraction_confidence"] >= 0.75
+    assert body["extraction_fields"]["vendor"]["confidence"] >= 0.90
+    assert body["extraction_fields"]["total"]["source"] == "label"
+
+
+def test_missing_upload_fields_have_low_confidence(tmp_path, monkeypatch):
+    test_db = tmp_path / "low-confidence.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    db.init_db(test_db)
+    client = TestClient(app)
+
+    response = client.post(
+        "/invoices/upload",
+        files={"file": ("unknown.txt", b"Bu belge bir fatura icermiyor.", "text/plain")},
+    )
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["extraction_confidence"] < 0.75
+    assert body["extraction_fields"]["total"]["confidence"] < 0.40

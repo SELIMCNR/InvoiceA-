@@ -33,10 +33,24 @@ def init_db(db_path: Path | None = None) -> None:
                 issues_json TEXT NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 1,
                 review_note TEXT,
+                extraction_confidence REAL,
+                extraction_fields_json TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(invoices)").fetchall()
+        }
+        if "extraction_confidence" not in columns:
+            conn.execute(
+                "ALTER TABLE invoices ADD COLUMN extraction_confidence REAL"
+            )
+        if "extraction_fields_json" not in columns:
+            conn.execute(
+                "ALTER TABLE invoices ADD COLUMN extraction_fields_json TEXT"
+            )
         conn.commit()
 
 
@@ -47,8 +61,9 @@ def insert_invoice(payload: dict[str, Any], db_path: Path | None = None) -> int:
             """
             INSERT INTO invoices (
                 vendor, invoice_no, issue_date, subtotal, tax, total,
-                currency, status, issues_json, attempts
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                currency, status, issues_json, attempts,
+                extraction_confidence, extraction_fields_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload["vendor"],
@@ -61,6 +76,12 @@ def insert_invoice(payload: dict[str, Any], db_path: Path | None = None) -> int:
                 payload["status"],
                 json.dumps(payload["issues"], ensure_ascii=False),
                 payload["attempts"],
+                payload.get("extraction_confidence"),
+                json.dumps(
+                    payload.get("extraction_fields", {}),
+                    ensure_ascii=False,
+                    default=str,
+                ),
             ),
         )
         conn.commit()
@@ -81,6 +102,11 @@ def list_invoices(status: str | None = None, db_path: Path | None = None) -> lis
         for r in rows:
             item = dict(r)
             item["issues"] = json.loads(item.pop("issues_json"))
+            item["extraction_fields"] = (
+                json.loads(item.pop("extraction_fields_json"))
+                if item.get("extraction_fields_json")
+                else {}
+            )
             result.append(item)
         return result
 
@@ -96,6 +122,11 @@ def get_invoice(invoice_id: int, db_path: Path | None = None) -> dict[str, Any] 
             return None
         item = dict(row)
         item["issues"] = json.loads(item.pop("issues_json"))
+        item["extraction_fields"] = (
+            json.loads(item.pop("extraction_fields_json"))
+            if item.get("extraction_fields_json")
+            else {}
+        )
         return item
 
 

@@ -10,6 +10,17 @@ class InvoiceStatus(str, Enum):
     DEAD_LETTER = "dead_letter"
 
 
+class ExtractionField(BaseModel):
+    value: str | float | int | None
+    confidence: float = Field(ge=0, le=1)
+    source: str
+
+
+class ExtractionResult(BaseModel):
+    fields: dict[str, ExtractionField]
+    overall_confidence: float = Field(ge=0, le=1)
+
+
 class InvoiceInput(BaseModel):
     vendor: str = Field(..., min_length=2, max_length=120)
     invoice_no: str = Field(..., min_length=2, max_length=60)

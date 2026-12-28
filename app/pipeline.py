@@ -3,7 +3,12 @@ from datetime import date
 
 import fitz
 
-from app.models import InvoiceInput, InvoiceStatus
+from app.models import (
+    ExtractionField,
+    ExtractionResult,
+    InvoiceInput,
+    InvoiceStatus,
+)
 
 
 def extract_text_from_pdf_bytes(data: bytes) -> str:
@@ -47,6 +52,55 @@ def parse_invoice_text(text: str, filename: str = "upload.txt") -> InvoiceInput:
         currency="TRY",
         raw_text=text,
     )
+
+
+def analyze_extraction(text: str, filename: str = "upload.txt") -> ExtractionResult:
+    parsed = parse_invoice_text(text, filename=filename)
+    fields: dict[str, ExtractionField] = {}
+
+    expected_fields = {
+        "vendor": parsed.vendor,
+        "invoice_no": parsed.invoice_no,
+        "issue_date": parsed.issue_date.isoformat(),
+        "subtotal": parsed.subtotal,
+        "tax": parsed.tax,
+        "total": parsed.total,
+        "currency": parsed.currency,
+    }
+    label_patterns = {
+        "vendor": r"(?:firma|satıcı|vendor)\s*[:\-]",
+        "invoice_no": r"(?:fatura\s*no|invoice\s*no)\s*[:\-]",
+        "issue_date": r"(?:tarih|date)\s*[:\-]",
+        "subtotal": r"(?:ara\s*toplam|subtotal)\s*[:\-]",
+        "tax": r"(?:kdv|vat|tax)\s*[:\-]",
+        "total": r"(?:genel\s*toplam|total)\s*[:\-]",
+        "currency": r"(TRY|EUR|USD)",
+    }
+
+    for name, value in expected_fields.items():
+        pattern = label_patterns[name]
+        matched = re.search(pattern, text, re.IGNORECASE) is not None
+        fallback = name == "issue_date" and re.search(r"\d{4}-\d{2}-\d{2}", text) is not None
+        source = "label" if matched else ("date_pattern" if fallback else "fallback")
+        confidence = 0.92 if matched or fallback else 0.35
+
+        if name in {"subtotal", "tax", "total"}:
+            confidence = 0.88 if matched and value != 0.0 else 0.25
+
+        if name == "vendor" and filename.rsplit(".", 1)[0] == str(value):
+            confidence = 0.30
+
+        fields[name] = ExtractionField(
+            value=value,
+            confidence=confidence,
+            source=source,
+        )
+
+    overall_confidence = round(
+        sum(field.confidence for field in fields.values()) / len(fields),
+        2,
+    )
+    return ExtractionResult(fields=fields, overall_confidence=overall_confidence)
 
 
 def validate_and_route(

@@ -14,7 +14,12 @@ from app.db import (
     update_review,
 )
 from app.models import InvoiceInput, ReviewDecision
-from app.pipeline import extract_text_from_pdf_bytes, parse_invoice_text, validate_and_route
+from app.pipeline import (
+    analyze_extraction,
+    extract_text_from_pdf_bytes,
+    parse_invoice_text,
+    validate_and_route,
+)
 
 
 @asynccontextmanager
@@ -38,8 +43,20 @@ def ingest_invoice(payload: InvoiceInput) -> dict:
     record["status"] = status.value
     record["issues"] = issues
     record["attempts"] = attempts
+    record["extraction_confidence"] = 1.0
+    record["extraction_fields"] = {
+        name: {"value": value, "confidence": 1.0, "source": "api_json"}
+        for name, value in payload.model_dump().items()
+    }
     invoice_id = insert_invoice(record)
-    return {"id": invoice_id, "status": status.value, "issues": issues, "attempts": attempts}
+    return {
+        "id": invoice_id,
+        "status": status.value,
+        "issues": issues,
+        "attempts": attempts,
+        "extraction_confidence": record["extraction_confidence"],
+        "extraction_fields": record["extraction_fields"],
+    }
 
 
 @app.post("/invoices/upload")
@@ -58,13 +75,26 @@ async def upload_invoice(file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=400, detail="PDF dosyası okunamadı.") from exc
 
     parsed = parse_invoice_text(text, filename=filename)
+    extraction = analyze_extraction(text, filename=filename)
     status, issues, attempts = validate_and_route(parsed)
     record = parsed.model_dump()
     record["status"] = status.value
     record["issues"] = issues
     record["attempts"] = attempts
+    record["extraction_confidence"] = extraction.overall_confidence
+    record["extraction_fields"] = {
+        name: field.model_dump()
+        for name, field in extraction.fields.items()
+    }
     invoice_id = insert_invoice(record)
-    return {"id": invoice_id, "status": status.value, "issues": issues, "attempts": attempts}
+    return {
+        "id": invoice_id,
+        "status": status.value,
+        "issues": issues,
+        "attempts": attempts,
+        "extraction_confidence": extraction.overall_confidence,
+        "extraction_fields": record["extraction_fields"],
+    }
 
 
 @app.get("/invoices")

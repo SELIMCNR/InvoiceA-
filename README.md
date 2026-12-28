@@ -17,6 +17,7 @@ SQLite'a kaydeden ve CSV olarak dışa aktaran FastAPI servisi.
 - İnceleme sonucu onaylama veya reddetme
 - Tekil fatura sorgulama, durum filtreleme ve CSV dışa aktarma
 - Otomatik OpenAPI/Swagger dokümantasyonu
+- Alan bazlı çıkarım güven skorları ve kaynak bilgisi
 - Windows ve Linux üzerinde Python 3.11/3.12 CI matrisi
 
 ## Mimari
