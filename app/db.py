@@ -85,6 +85,20 @@ def list_invoices(status: str | None = None, db_path: Path | None = None) -> lis
         return result
 
 
+def get_invoice(invoice_id: int, db_path: Path | None = None) -> dict[str, Any] | None:
+    path = db_path or DB_PATH
+    with get_conn(path) as conn:
+        row = conn.execute(
+            "SELECT * FROM invoices WHERE id = ?",
+            (invoice_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["issues"] = json.loads(item.pop("issues_json"))
+        return item
+
+
 def update_review(
     invoice_id: int,
     approve: bool,

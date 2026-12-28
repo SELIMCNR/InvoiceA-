@@ -101,3 +101,32 @@ def test_rejected_review_requires_note():
     )
 
     assert response.status_code == 422
+
+
+def test_get_invoice_detail_and_not_found(tmp_path, monkeypatch):
+    test_db = tmp_path / "detail.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    db.init_db(test_db)
+    client = TestClient(app)
+
+    create_response = client.post(
+        "/invoices/ingest",
+        json={
+            "vendor": "Detay Tedarik",
+            "invoice_no": "INV-2026-99",
+            "issue_date": str(date.today()),
+            "subtotal": 50,
+            "tax": 10,
+            "total": 60,
+            "currency": "try",
+        },
+    )
+    invoice_id = create_response.json()["id"]
+
+    detail_response = client.get(f"/invoices/{invoice_id}")
+    missing_response = client.get("/invoices/999999")
+
+    assert create_response.status_code == 200
+    assert detail_response.status_code == 200
+    assert detail_response.json()["currency"] == "TRY"
+    assert missing_response.status_code == 404

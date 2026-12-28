@@ -5,7 +5,14 @@ import fitz
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 
-from app.db import export_csv, init_db, insert_invoice, list_invoices, update_review
+from app.db import (
+    export_csv,
+    get_invoice,
+    init_db,
+    insert_invoice,
+    list_invoices,
+    update_review,
+)
 from app.models import InvoiceInput, ReviewDecision
 from app.pipeline import extract_text_from_pdf_bytes, parse_invoice_text, validate_and_route
 
@@ -65,6 +72,14 @@ def get_invoices(
     status: Literal["approved", "needs_review", "dead_letter"] | None = None,
 ) -> list[dict]:
     return list_invoices(status=status)
+
+
+@app.get("/invoices/{invoice_id}")
+def get_invoice_detail(invoice_id: int) -> dict:
+    invoice = get_invoice(invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Fatura bulunamadı.")
+    return invoice
 
 
 @app.post("/invoices/{invoice_id}/review")
