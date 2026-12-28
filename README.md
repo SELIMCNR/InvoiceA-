@@ -14,3 +14,9 @@ uvicorn app.main:app --reload
 ```
 
 API dokümantasyonu: `http://127.0.0.1:8000/docs`
+
+## Test
+
+```powershell
+.venv\Scripts\python.exe -m pytest -v
+```

@@ -20,6 +20,14 @@ class InvoiceInput(BaseModel):
     currency: str = Field(default="TRY", min_length=3, max_length=3)
     raw_text: str = Field(default="")
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_currency(cls, data):
+        if isinstance(data, dict) and "currency" in data:
+            data = dict(data)
+            data["currency"] = str(data["currency"]).upper()
+        return data
+
 
 class InvoiceRecord(InvoiceInput):
     id: int
@@ -34,6 +42,6 @@ class ReviewDecision(BaseModel):
 
     @model_validator(mode="after")
     def validate_note(self) -> "ReviewDecision":
-        if not self.approve and not self.note:
+        if not self.approve and (not self.note or not self.note.strip()):
             raise ValueError("Reddedilen fatura için kısa bir not zorunludur.")
         return self

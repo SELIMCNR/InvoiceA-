@@ -54,3 +54,50 @@ def test_ingest_approved_and_needs_review(tmp_path, monkeypatch):
     csv_res = client.get("/invoices/export/csv")
     assert csv_res.status_code == 200
     assert "INV-2026-01" in csv_res.text
+
+
+def test_upload_text_invoice(tmp_path, monkeypatch):
+    test_db = tmp_path / "upload.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    db.init_db(test_db)
+    client = TestClient(app)
+
+    text = """Fatura No: INV-2026-10
+Tarih: 2026-12-28
+Firma: Örnek Ltd.
+Ara Toplam: 100
+KDV: 20
+Genel Toplam: 120
+"""
+    response = client.post(
+        "/invoices/upload",
+        files={"file": ("invoice.txt", text.encode("utf-8"), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+
+
+def test_invalid_pdf_returns_bad_request(tmp_path, monkeypatch):
+    test_db = tmp_path / "invalid-pdf.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    db.init_db(test_db)
+    client = TestClient(app)
+
+    response = client.post(
+        "/invoices/upload",
+        files={"file": ("invoice.pdf", b"not a pdf", "application/pdf")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "PDF dosyası okunamadı."
+
+
+def test_rejected_review_requires_note():
+    client = TestClient(app)
+    response = client.post(
+        "/invoices/1/review",
+        json={"approve": False, "note": "   "},
+    )
+
+    assert response.status_code == 422

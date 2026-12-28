@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
+from typing import Literal
 
+import fitz
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 
@@ -40,10 +42,13 @@ async def upload_invoice(file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=400, detail="Boş dosya yüklenemez.")
 
     filename = file.filename or "document.txt"
-    if filename.lower().endswith(".pdf"):
-        text = extract_text_from_pdf_bytes(content)
-    else:
-        text = content.decode("utf-8", errors="replace")
+    try:
+        if filename.lower().endswith(".pdf"):
+            text = extract_text_from_pdf_bytes(content)
+        else:
+            text = content.decode("utf-8", errors="replace")
+    except fitz.FileDataError as exc:
+        raise HTTPException(status_code=400, detail="PDF dosyası okunamadı.") from exc
 
     parsed = parse_invoice_text(text, filename=filename)
     status, issues, attempts = validate_and_route(parsed)
@@ -56,7 +61,9 @@ async def upload_invoice(file: UploadFile = File(...)) -> dict:
 
 
 @app.get("/invoices")
-def get_invoices(status: str | None = None) -> list[dict]:
+def get_invoices(
+    status: Literal["approved", "needs_review", "dead_letter"] | None = None,
+) -> list[dict]:
     return list_invoices(status=status)
 
 

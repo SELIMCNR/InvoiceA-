@@ -64,14 +64,13 @@ def validate_and_route(
         )
 
     attempts = 1
-    while attempts <= max_retries and issues:
+    while issues and attempts < max_retries:
         attempts += 1
-        break
 
     if not issues:
         return InvoiceStatus.APPROVED, issues, attempts
 
-    if invoice.total <= 0 and attempts > max_retries:
+    if invoice.total <= 0:
         return InvoiceStatus.DEAD_LETTER, issues, attempts
 
     return InvoiceStatus.NEEDS_REVIEW, issues, attempts
