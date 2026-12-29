@@ -4,6 +4,31 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.main import app
+from app.pipeline import parse_invoice_text
+
+
+def test_parse_invoice_text_supports_turkish_and_us_amount_formats():
+    turkish = parse_invoice_text(
+        "Firma: Örnek Ltd.\n"
+        "Fatura No: INV-TR-01\n"
+        "Ara Toplam: 1.234,56\n"
+        "KDV: 246,91\n"
+        "Genel Toplam: 1.481,47\n"
+    )
+    us = parse_invoice_text(
+        "Vendor: Example Inc.\n"
+        "Invoice No: INV-US-01\n"
+        "Subtotal: 1,234.56\n"
+        "Tax: 246.91\n"
+        "Total: 1,481.47\n"
+    )
+
+    assert turkish.subtotal == 1234.56
+    assert turkish.tax == 246.91
+    assert turkish.total == 1481.47
+    assert us.subtotal == 1234.56
+    assert us.tax == 246.91
+    assert us.total == 1481.47
 
 
 def test_ingest_approved_and_needs_review(tmp_path, monkeypatch):

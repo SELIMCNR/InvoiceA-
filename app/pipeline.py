@@ -22,7 +22,25 @@ def _extract_amount(pattern: str, text: str, default: float = 0.0) -> float:
     match = re.search(pattern, text, re.IGNORECASE)
     if not match:
         return default
-    raw = match.group(1).replace(".", "").replace(",", ".")
+    raw = re.sub(r"[^\d.,]", "", match.group(1)).strip()
+    if not raw:
+        return default
+
+    if "," in raw and "." in raw:
+        decimal_separator = "," if raw.rfind(",") > raw.rfind(".") else "."
+        grouping_separator = "." if decimal_separator == "," else ","
+        raw = raw.replace(grouping_separator, "").replace(decimal_separator, ".")
+    elif "," in raw:
+        parts = raw.split(",")
+        if len(parts[-1]) in {1, 2}:
+            raw = "".join(parts[:-1]).replace(".", "") + "." + parts[-1]
+        else:
+            raw = raw.replace(",", "").replace(".", "")
+    elif raw.count(".") == 1:
+        whole, fraction = raw.split(".")
+        raw = whole + "." + fraction if len(fraction) in {1, 2} else whole + fraction
+    elif raw.count(".") > 1:
+        raw = raw.replace(".", "")
     try:
         return float(raw)
     except ValueError:
@@ -34,9 +52,9 @@ def parse_invoice_text(text: str, filename: str = "upload.txt") -> InvoiceInput:
     inv_match = re.search(r"(?:fatura\s*no|invoice\s*no)[:\s]+([A-Z0-9\-]+)", text, re.IGNORECASE)
     date_match = re.search(r"(\d{4}-\d{2}-\d{2})", text)
 
-    subtotal = _extract_amount(r"(?:ara\s*toplam|subtotal)[:\s]+([\d.,]+)", text)
-    tax = _extract_amount(r"(?:kdv|vat|tax)[:\s]+([\d.,]+)", text)
-    total = _extract_amount(r"(?:genel\s*toplam|total)[:\s]+([\d.,]+)", text)
+    subtotal = _extract_amount(r"(?:ara\s*toplam|(?<![A-Za-z])subtotal\b)[:\s]+([\d.,]+)", text)
+    tax = _extract_amount(r"(?:kdv|(?<![A-Za-z])(?:vat|tax)\b)[:\s]+([\d.,]+)", text)
+    total = _extract_amount(r"(?:genel\s*toplam|(?<![A-Za-z])total\b)[:\s]+([\d.,]+)", text)
 
     issue_date = date.fromisoformat(date_match.group(1)) if date_match else date.today()
     vendor = vendor_match.group(1).strip() if vendor_match else filename.rsplit(".", 1)[0]
